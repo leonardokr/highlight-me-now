@@ -1,6 +1,8 @@
 package com.ziondev.highlightmenow.settings
 
 import com.ziondev.highlightmenow.HighlightMeNowBundle
+import com.ziondev.highlightmenow.highlight.HighlightEditorListener
+import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.options.Configurable
 import com.intellij.ui.ColorUtil
 import com.intellij.ui.ToolbarDecorator
@@ -85,12 +87,17 @@ class HighlightSettingsConfigurable : Configurable {
     }
 
     override fun apply() {
+        if (table.isEditing && !table.cellEditor.stopCellEditing()) {
+            throw ConfigurationException("Finish editing the pattern before applying settings.")
+        }
         val state = HighlightSettingsState.getInstance()
         state.patterns = patterns.map { it.copy() }.toMutableList()
         state.highlightEntireLine = highlightEntireLineCheckbox.isSelected
+        HighlightEditorListener.refreshOpenEditors()
     }
 
     override fun reset() {
+        if (table.isEditing) table.cellEditor.cancelCellEditing()
         val state = HighlightSettingsState.getInstance()
         patterns.clear()
         patterns.addAll(state.patterns.map { it.copy() })

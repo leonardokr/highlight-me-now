@@ -1,6 +1,9 @@
 package com.ziondev.highlightmenow.highlight
 
 import com.ziondev.highlightmenow.settings.HighlightSettingsState
+import com.ziondev.highlightmenow.settings.HighlightPattern
+import com.intellij.openapi.editor.EditorFactory
+import com.intellij.openapi.util.Key
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
@@ -14,21 +17,40 @@ import java.awt.Color
 
 class HighlightEditorListener : EditorFactoryListener {
     companion object {
+        private val DOCUMENT_LISTENER_KEY = Key.create<DocumentListener>("HighlightMeNow.documentListener")
+
+        fun refreshOpenEditors() {
+            val listener = HighlightEditorListener()
+            EditorFactory.getInstance().allEditors.filterNot { it.isDisposed }.forEach(listener::applyHighlights)
+        }
+
         private val SOFT_WHITE = Color(240, 240, 240)
     }
+
+    private var cachedPatterns: List<HighlightPattern> = emptyList()
+    private var compiledPatterns: List<Regex?> = emptyList()
 
     override fun editorCreated(event: EditorFactoryEvent) {
         val editor = event.editor
         applyHighlights(editor)
 
-        editor.document.addDocumentListener(object : DocumentListener {
+        val listener = object : DocumentListener {
             override fun documentChanged(event: DocumentEvent) {
                 applyHighlights(editor)
             }
-        })
+        }
+        editor.putUserData(DOCUMENT_LISTENER_KEY, listener)
+        editor.document.addDocumentListener(listener)
+    }
+
+    override fun editorReleased(event: EditorFactoryEvent) {
+        val editor = event.editor
+        editor.getUserData(DOCUMENT_LISTENER_KEY)?.let(editor.document::removeDocumentListener)
+        editor.putUserData(DOCUMENT_LISTENER_KEY, null)
     }
 
     private fun applyHighlights(editor: Editor) {
+        if (editor.isDisposed) return
         val markupModel = editor.markupModel
         val document = editor.document
         val text = document.text
@@ -46,14 +68,22 @@ class HighlightEditorListener : EditorFactoryListener {
 
         val highlightedLines = mutableSetOf<Int>()
 
-        for (item in patterns) {
-            if (item.pattern.isEmpty()) continue
-
-            val regex = try {
-                Regex(item.pattern, RegexOption.IGNORE_CASE)
-            } catch (e: Exception) {
-                continue
+        if (cachedPatterns != patterns) {
+            cachedPatterns = patterns.map { it.copy() }
+            compiledPatterns = patterns.map { item ->
+                if (item.pattern.isEmpty()) null else try {
+                    Regex(item.pattern, RegexOption.IGNORE_CASE)
+                } catch (_: java.util.regex.PatternSyntaxException) {
+                    null
+                }
             }
+        }
+
+        for ((index, item) in patterns.withIndex()) {
+            val regex = compiledPatterns[index] ?: continue
+            val bgColor = parseColor(item.background)
+            val fgColor = parseColor(item.color)
+            if (bgColor == null && fgColor == null) continue
 
             for (match in regex.findAll(text)) {
                 val matchStart = match.range.first
@@ -62,11 +92,6 @@ class HighlightEditorListener : EditorFactoryListener {
                 if (matchStart >= text.length) continue
 
                 val lineNumber = document.getLineNumber(matchStart)
-                val bgColor = parseColor(item.background)
-                val fgColor = parseColor(item.color)
-
-                if (bgColor == null && fgColor == null) continue
-
                 // Highlight line background (entire line or just text content)
                 if (bgColor != null && lineNumber !in highlightedLines) {
                     val lineStart = document.getLineStartOffset(lineNumber)
