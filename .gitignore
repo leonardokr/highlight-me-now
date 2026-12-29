@@ -41,3 +41,6 @@ Thumbs.db
 local.properties
 .env
 .intellijPlatform
+
+# Kotlin compiler cache
+.kotlin/

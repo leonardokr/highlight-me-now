@@ -62,8 +62,9 @@ Settings are located under **Settings/Preferences | Highlight Me Now**.
 
 ### Pattern Settings
 
-- **Pattern:** Regex pattern to match (case-insensitive).
+- **Pattern:** Regex pattern to match. Invalid expressions show feedback in the table and cannot be applied.
 - **Color (Hex):** Foreground text color in hex format (e.g., `#FFFFFF`).
+- **Case sensitive:** Enable for a pattern to distinguish uppercase and lowercase (disabled by default).
 - **Background (Hex):** Background color in hex format (e.g., `#FF0000`).
 
 Click on color cells to open the color picker dialog.
@@ -77,7 +78,7 @@ Click on color cells to open the color picker dialog.
 1. Open any file in the editor.
 2. Lines containing configured patterns will be automatically highlighted.
 3. Add or modify patterns in Settings to customize highlighting behavior.
-4. Changes take effect immediately when settings are applied.
+4. Changes take effect immediately when settings are applied. Typing updates are debounced by 250 ms and matched in cancellable background work.
 
 ### Examples
 

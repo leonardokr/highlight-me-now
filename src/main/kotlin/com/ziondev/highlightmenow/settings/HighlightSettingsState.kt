@@ -27,6 +27,13 @@ class HighlightSettingsState : PersistentStateComponent<HighlightSettingsState> 
     )
     var highlightEntireLine: Boolean = true
 
+    fun snapshot(): HighlightConfiguration = HighlightConfiguration(
+        java.util.Collections.unmodifiableList(patterns.map {
+            PatternDefinition(it.pattern, it.color, it.background, it.caseSensitive)
+        }),
+        highlightEntireLine
+    )
+
     override fun getState(): HighlightSettingsState = this
 
     override fun loadState(state: HighlightSettingsState) {

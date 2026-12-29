@@ -1,151 +1,106 @@
 package com.ziondev.highlightmenow.highlight
 
-import com.ziondev.highlightmenow.settings.HighlightSettingsState
-import com.ziondev.highlightmenow.settings.HighlightPattern
-import com.intellij.openapi.editor.EditorFactory
-import com.intellij.openapi.util.Key
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.editor.event.EditorFactoryEvent
 import com.intellij.openapi.editor.event.EditorFactoryListener
-import com.intellij.openapi.editor.markup.HighlighterLayer
-import com.intellij.openapi.editor.markup.HighlighterTargetArea
-import com.intellij.openapi.editor.markup.TextAttributes
-import com.ziondev.highlightmenow.util.HighlightColors
+import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.Key
+import com.intellij.util.Alarm
+import com.intellij.util.concurrency.AppExecutorUtil
+import com.ziondev.highlightmenow.settings.ApplicationHighlightSettingsProvider
+import com.ziondev.highlightmenow.settings.HighlightSettingsProvider
+import org.jetbrains.concurrency.CancellablePromise
 
-class HighlightEditorListener : EditorFactoryListener {
-    companion object {
-        private val DOCUMENT_LISTENER_KEY = Key.create<DocumentListener>("HighlightMeNow.documentListener")
-
-        fun refreshOpenEditors() {
-            val listener = HighlightEditorListener()
-            EditorFactory.getInstance().allEditors.filterNot { it.isDisposed }.forEach(listener::applyHighlights)
-        }
-
-    }
-
-    private var cachedPatterns: List<HighlightPattern> = emptyList()
-    private var compiledPatterns: List<Regex?> = emptyList()
-
+class HighlightEditorListener(
+    private val settings: HighlightSettingsProvider = ApplicationHighlightSettingsProvider,
+    private val finder: HighlightMatchFinder = HighlightMatchFinder(),
+    private val renderer: HighlightRenderer = MarkupHighlightRenderer()
+) : EditorFactoryListener {
     override fun editorCreated(event: EditorFactoryEvent) {
         val editor = event.editor
-        applyHighlights(editor)
-
-        val listener = object : DocumentListener {
-            override fun documentChanged(event: DocumentEvent) {
-                applyHighlights(editor)
-            }
-        }
-        editor.putUserData(DOCUMENT_LISTENER_KEY, listener)
-        editor.document.addDocumentListener(listener)
+        val session = EditorHighlightSession(editor, settings, finder, renderer)
+        editor.putUserData(SESSION_KEY, session)
+        editor.document.addDocumentListener(object : DocumentListener {
+            override fun documentChanged(event: DocumentEvent) = session.schedule()
+        }, session)
+        session.refreshImmediately()
     }
 
     override fun editorReleased(event: EditorFactoryEvent) {
-        val editor = event.editor
-        editor.getUserData(DOCUMENT_LISTENER_KEY)?.let(editor.document::removeDocumentListener)
-        editor.putUserData(DOCUMENT_LISTENER_KEY, null)
+        event.editor.getUserData(SESSION_KEY)?.let(Disposer::dispose)
+        event.editor.putUserData(SESSION_KEY, null)
     }
 
-    private fun applyHighlights(editor: Editor) {
-        if (editor.isDisposed) return
-        val markupModel = editor.markupModel
-        val document = editor.document
-        val text = document.text
-
-        // Remove old highlights from this plugin
-        markupModel.allHighlighters
-            .filter { it.getUserData(HIGHLIGHT_KEY) == true }
-            .forEach { markupModel.removeHighlighter(it) }
-
-        val state = HighlightSettingsState.getInstance()
-        val patterns = state.patterns
-        val highlightEntireLine = state.highlightEntireLine
-
-        if (patterns.isEmpty() || text.isEmpty()) return
-
-        val highlightedLines = mutableSetOf<Int>()
-
-        if (cachedPatterns != patterns) {
-            cachedPatterns = patterns.map { it.copy() }
-            compiledPatterns = patterns.map { item ->
-                if (item.pattern.isEmpty()) null else try {
-                    Regex(item.pattern, if (item.caseSensitive) emptySet() else setOf(RegexOption.IGNORE_CASE))
-                } catch (_: java.util.regex.PatternSyntaxException) {
-                    null
-                }
-            }
-        }
-
-        for ((index, item) in patterns.withIndex()) {
-            val regex = compiledPatterns[index] ?: continue
-            val bgColor = HighlightColors.parse(item.background)
-            val fgColor = HighlightColors.parse(item.color)
-            if (bgColor == null && fgColor == null) continue
-
-            for (match in regex.findAll(text)) {
-                val matchStart = match.range.first
-                val matchEnd = match.range.last + 1
-
-                if (matchStart >= text.length) continue
-
-                val lineNumber = document.getLineNumber(matchStart)
-                // Highlight line background (entire line or just text content)
-                if (bgColor != null && lineNumber !in highlightedLines) {
-                    val lineStart = document.getLineStartOffset(lineNumber)
-                    val lineEnd = document.getLineEndOffset(lineNumber)
-                    val lineText = document.getText(com.intellij.openapi.util.TextRange(lineStart, lineEnd))
-
-                    val (bgStart, bgEnd) = if (highlightEntireLine) {
-                        lineStart to lineEnd
-                    } else {
-                        // Find first and last non-whitespace characters
-                        val firstNonWhitespace = lineText.indexOfFirst { !it.isWhitespace() }
-                        val lastNonWhitespace = lineText.indexOfLast { !it.isWhitespace() }
-                        if (firstNonWhitespace >= 0 && lastNonWhitespace >= 0) {
-                            (lineStart + firstNonWhitespace) to (lineStart + lastNonWhitespace + 1)
-                        } else {
-                            lineStart to lineEnd
-                        }
-                    }
-
-                    val lineAttrs = TextAttributes().apply {
-                        backgroundColor = bgColor
-                    }
-
-                    val targetArea = if (highlightEntireLine) {
-                        HighlighterTargetArea.LINES_IN_RANGE
-                    } else {
-                        HighlighterTargetArea.EXACT_RANGE
-                    }
-
-                    val highlighter = markupModel.addRangeHighlighter(
-                        bgStart, bgEnd,
-                        HighlighterLayer.SELECTION - 1,
-                        lineAttrs,
-                        targetArea
-                    )
-                    highlighter.putUserData(HIGHLIGHT_KEY, true)
-                    highlightedLines.add(lineNumber)
-                }
-
-                // Highlight matched text with foreground color
-                val textAttrs = TextAttributes().apply {
-                    backgroundColor = bgColor
-                    foregroundColor = fgColor ?: if (bgColor != null) HighlightColors.contrast(bgColor) else null
-                }
-
-                val highlighter = markupModel.addRangeHighlighter(
-                    matchStart, matchEnd,
-                    HighlighterLayer.SELECTION,
-                    textAttrs,
-                    HighlighterTargetArea.EXACT_RANGE
-                )
-                highlighter.putUserData(HIGHLIGHT_KEY, true)
+    companion object {
+        private val SESSION_KEY = Key.create<EditorHighlightSession>("HighlightMeNow.session")
+        fun refreshOpenEditors() {
+            EditorFactory.getInstance().allEditors.filterNot { it.isDisposed }.forEach {
+                it.getUserData(SESSION_KEY)?.refreshImmediately()
             }
         }
     }
-
 }
 
-private val HIGHLIGHT_KEY = com.intellij.openapi.util.Key.create<Boolean>("HighlightMeNow")
+internal class EditorHighlightSession(
+    private val editor: Editor,
+    private val settings: HighlightSettingsProvider,
+    private val finder: HighlightMatchFinder,
+    private val renderer: HighlightRenderer
+) : Disposable {
+    private val alarm = Alarm(Alarm.ThreadToUse.SWING_THREAD, this)
+    private var pending: CancellablePromise<List<HighlightSpan>>? = null
+    private var generation = 0L
+    @Volatile private var disposed = false
+
+    private fun cancelPending() {
+        generation++
+        alarm.cancelAllRequests()
+        pending?.cancel()
+        pending = null
+    }
+
+    fun refreshImmediately() {
+        if (disposed || editor.isDisposed) return
+        cancelPending()
+        renderer.render(editor, finder.find(editor.document.immutableCharSequence, settings.snapshot()))
+    }
+
+    fun schedule() {
+        if (disposed || editor.isDisposed) return
+        cancelPending()
+        val request = generation
+        val configuration = settings.snapshot()
+        val document = editor.document
+        val stamp = document.modificationStamp
+        val text = document.immutableCharSequence
+        alarm.addRequest({
+            if (!disposed && !editor.isDisposed) {
+                pending = ReadAction.nonBlocking<List<HighlightSpan>> { finder.find(text, configuration) }
+                    .expireWith(this)
+                    .finishOnUiThread(ModalityState.any()) { highlights ->
+                        if (!disposed && !editor.isDisposed && request == generation &&
+                            stamp == document.modificationStamp && configuration == settings.snapshot()) {
+                            renderer.render(editor, highlights)
+                        }
+                    }
+                    .submit(AppExecutorUtil.getAppExecutorService())
+            }
+        }, DEBOUNCE_MS)
+    }
+
+    override fun dispose() {
+        disposed = true
+        pending?.cancel()
+        pending = null
+    }
+
+    companion object {
+        const val DEBOUNCE_MS = 250
+    }
+}

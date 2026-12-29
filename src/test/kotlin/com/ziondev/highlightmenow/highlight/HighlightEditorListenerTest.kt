@@ -45,8 +45,13 @@ class HighlightEditorListenerTest : BasePlatformTestCase() {
             }
             assertNotNull(background)
             factory.releaseEditor(first)
-            WriteCommandAction.runWriteCommandAction(project) { document.setText("  TODO: next  ") }
-            assertTrue(second.markupModel.allHighlighters.any { it.startOffset == 2 && it.endOffset == 6 })
+            WriteCommandAction.runWriteCommandAction(project) { document.setText("  nothing  ") }
+            val deadline = System.nanoTime() + 10_000_000_000L
+            while (second.markupModel.allHighlighters.isNotEmpty() && System.nanoTime() < deadline) {
+                com.intellij.util.ui.UIUtil.dispatchAllInvocationEvents()
+                Thread.sleep(10)
+            }
+            assertTrue(second.markupModel.allHighlighters.isEmpty())
         } finally {
             if (!first.isDisposed) factory.releaseEditor(first)
             factory.releaseEditor(second)
@@ -123,6 +128,30 @@ class HighlightEditorListenerTest : BasePlatformTestCase() {
             assertNotNull(component.toolTipText)
         } finally {
             configurable.disposeUIResources()
+        }
+    }
+
+    fun testFullLineModeUsesLineTargetAndDeduplicatesBackground() {
+        val state = HighlightSettingsState.getInstance()
+        state.highlightEntireLine = true
+        val factory = EditorFactory.getInstance()
+        val editor = factory.createEditor(factory.createDocument("  TODO TODO  "), project)
+        try {
+            fun backgrounds() = editor.markupModel.allHighlighters.filter {
+                it.layer == com.intellij.openapi.editor.markup.HighlighterLayer.SELECTION - 1
+            }
+            assertEquals(1, backgrounds().size)
+            assertEquals(com.intellij.openapi.editor.markup.HighlighterTargetArea.LINES_IN_RANGE,
+                backgrounds().single().targetArea)
+            state.highlightEntireLine = false
+            HighlightEditorListener.refreshOpenEditors()
+            assertEquals(1, backgrounds().size)
+            assertEquals(com.intellij.openapi.editor.markup.HighlighterTargetArea.EXACT_RANGE,
+                backgrounds().single().targetArea)
+            assertEquals(2, backgrounds().single().startOffset)
+            assertEquals(11, backgrounds().single().endOffset)
+        } finally {
+            factory.releaseEditor(editor)
         }
     }
 
