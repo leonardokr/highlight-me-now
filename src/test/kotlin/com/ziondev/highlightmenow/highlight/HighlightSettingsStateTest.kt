@@ -4,7 +4,7 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.ziondev.highlightmenow.settings.HighlightPattern
 import com.ziondev.highlightmenow.settings.HighlightSettingsState
 
-class HighlightAnnotatorTest : BasePlatformTestCase() {
+class HighlightSettingsStateTest : BasePlatformTestCase() {
 
     override fun setUp() {
         super.setUp()

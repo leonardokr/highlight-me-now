@@ -12,8 +12,7 @@ import com.intellij.openapi.editor.event.EditorFactoryListener
 import com.intellij.openapi.editor.markup.HighlighterLayer
 import com.intellij.openapi.editor.markup.HighlighterTargetArea
 import com.intellij.openapi.editor.markup.TextAttributes
-import com.intellij.ui.ColorUtil
-import java.awt.Color
+import com.ziondev.highlightmenow.util.HighlightColors
 
 class HighlightEditorListener : EditorFactoryListener {
     companion object {
@@ -24,7 +23,6 @@ class HighlightEditorListener : EditorFactoryListener {
             EditorFactory.getInstance().allEditors.filterNot { it.isDisposed }.forEach(listener::applyHighlights)
         }
 
-        private val SOFT_WHITE = Color(240, 240, 240)
     }
 
     private var cachedPatterns: List<HighlightPattern> = emptyList()
@@ -81,8 +79,8 @@ class HighlightEditorListener : EditorFactoryListener {
 
         for ((index, item) in patterns.withIndex()) {
             val regex = compiledPatterns[index] ?: continue
-            val bgColor = parseColor(item.background)
-            val fgColor = parseColor(item.color)
+            val bgColor = HighlightColors.parse(item.background)
+            val fgColor = HighlightColors.parse(item.color)
             if (bgColor == null && fgColor == null) continue
 
             for (match in regex.findAll(text)) {
@@ -134,7 +132,7 @@ class HighlightEditorListener : EditorFactoryListener {
                 // Highlight matched text with foreground color
                 val textAttrs = TextAttributes().apply {
                     backgroundColor = bgColor
-                    foregroundColor = fgColor ?: if (bgColor != null) getContrastTextColor(bgColor) else null
+                    foregroundColor = fgColor ?: if (bgColor != null) HighlightColors.contrast(bgColor) else null
                 }
 
                 val highlighter = markupModel.addRangeHighlighter(
@@ -148,26 +146,6 @@ class HighlightEditorListener : EditorFactoryListener {
         }
     }
 
-    private fun parseColor(colorStr: String): Color? {
-        val trimmed = colorStr.trim()
-        if (trimmed.isEmpty()) return null
-        return try {
-            ColorUtil.fromHex(if (trimmed.startsWith("#")) trimmed else "#$trimmed")
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    private fun getContrastTextColor(bg: Color): Color {
-        val r = bg.red / 255.0
-        val g = bg.green / 255.0
-        val b = bg.blue / 255.0
-        val rL = if (r <= 0.03928) r / 12.92 else Math.pow((r + 0.055) / 1.055, 2.4)
-        val gL = if (g <= 0.03928) g / 12.92 else Math.pow((g + 0.055) / 1.055, 2.4)
-        val bL = if (b <= 0.03928) b / 12.92 else Math.pow((b + 0.055) / 1.055, 2.4)
-        val luminance = 0.2126 * rL + 0.7152 * gL + 0.0722 * bL
-        return if (luminance > 0.5) Color.BLACK else SOFT_WHITE
-    }
 }
 
 private val HIGHLIGHT_KEY = com.intellij.openapi.util.Key.create<Boolean>("HighlightMeNow")

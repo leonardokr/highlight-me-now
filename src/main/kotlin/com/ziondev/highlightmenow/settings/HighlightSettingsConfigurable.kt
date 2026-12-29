@@ -4,6 +4,8 @@ import com.ziondev.highlightmenow.HighlightMeNowBundle
 import com.ziondev.highlightmenow.highlight.HighlightEditorListener
 import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.options.Configurable
+import com.ziondev.highlightmenow.util.HighlightColors
+import com.ziondev.highlightmenow.ui.ColorCellRenderer
 import com.intellij.ui.ColorUtil
 import com.intellij.ui.ToolbarDecorator
 import com.intellij.ui.components.JBCheckBox
@@ -12,11 +14,8 @@ import java.awt.*
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import javax.swing.*
-import javax.swing.table.AbstractTableModel
-import javax.swing.table.DefaultTableCellRenderer
 
 class HighlightSettingsConfigurable : Configurable {
-    private var settingsPanel: JPanel? = null
     private val patterns = mutableListOf<HighlightPattern>()
     private val tableModel = HighlightTableModel(patterns)
     private val table = JBTable(tableModel)
@@ -30,19 +29,20 @@ class HighlightSettingsConfigurable : Configurable {
         val panel = JPanel(BorderLayout())
 
         // Setup color columns with renderer and click handler
-        table.columnModel.getColumn(1).cellRenderer = ColorCellRenderer()
-        table.columnModel.getColumn(2).cellRenderer = ColorCellRenderer()
+        table.columnModel.getColumn(COLUMN_COLOR).cellRenderer = ColorCellRenderer()
+        table.columnModel.getColumn(COLUMN_BACKGROUND).cellRenderer = ColorCellRenderer()
 
         table.addMouseListener(object : MouseAdapter() {
             override fun mouseClicked(e: MouseEvent) {
                 val row = table.rowAtPoint(e.point)
                 val col = table.columnAtPoint(e.point)
-                if (row >= 0 && (col == 1 || col == 2)) {
+                if (row >= 0 && (col == COLUMN_COLOR || col == COLUMN_BACKGROUND)) {
                     val currentValue = table.getValueAt(row, col) as String
-                    val currentColor = parseColor(currentValue)
+                    val currentColor = HighlightColors.parse(currentValue, Color.WHITE)
                     val newColor = JColorChooser.showDialog(
                         panel,
-                        if (col == 1) "Choose Text Color" else "Choose Background Color",
+                        if (col == COLUMN_COLOR) HighlightMeNowBundle.message("settings.dialog.choose.text.color")
+                        else HighlightMeNowBundle.message("settings.dialog.choose.background.color"),
                         currentColor
                     )
                     if (newColor != null) {
@@ -76,7 +76,6 @@ class HighlightSettingsConfigurable : Configurable {
 
         panel.add(optionsPanel, BorderLayout.SOUTH)
 
-        settingsPanel = panel
         return panel
     }
 
@@ -88,7 +87,7 @@ class HighlightSettingsConfigurable : Configurable {
 
     override fun apply() {
         if (table.isEditing && !table.cellEditor.stopCellEditing()) {
-            throw ConfigurationException("Finish editing the pattern before applying settings.")
+            throw ConfigurationException(HighlightMeNowBundle.message("settings.edit.finish"))
         }
         val state = HighlightSettingsState.getInstance()
         state.patterns = patterns.map { it.copy() }.toMutableList()
@@ -105,80 +104,4 @@ class HighlightSettingsConfigurable : Configurable {
         highlightEntireLineCheckbox.isSelected = state.highlightEntireLine
     }
 
-    override fun disposeUIResources() {
-        settingsPanel = null
-    }
-
-    private fun parseColor(colorStr: String): Color {
-        val trimmed = colorStr.trim()
-        return try {
-            ColorUtil.fromHex(if (trimmed.startsWith("#")) trimmed else "#$trimmed")
-        } catch (e: Exception) {
-            Color.WHITE
-        }
-    }
-
-    private class ColorCellRenderer : DefaultTableCellRenderer() {
-        override fun getTableCellRendererComponent(
-            table: JTable?,
-            value: Any?,
-            isSelected: Boolean,
-            hasFocus: Boolean,
-            row: Int,
-            column: Int
-        ): Component {
-            val component = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column)
-            val colorStr = value?.toString() ?: ""
-            val color = try {
-                val trimmed = colorStr.trim()
-                ColorUtil.fromHex(if (trimmed.startsWith("#")) trimmed else "#$trimmed")
-            } catch (e: Exception) {
-                Color.WHITE
-            }
-            component.background = color
-            component.foreground = getContrastColor(color)
-            (component as? JLabel)?.text = colorStr.uppercase()
-            return component
-        }
-
-        private fun getContrastColor(bg: Color): Color {
-            val luminance = (0.299 * bg.red + 0.587 * bg.green + 0.114 * bg.blue) / 255
-            return if (luminance > 0.5) Color.BLACK else Color.WHITE
-        }
-    }
-
-    private class HighlightTableModel(val patterns: List<HighlightPattern>) : AbstractTableModel() {
-        private val columnNames = arrayOf(
-            HighlightMeNowBundle.message("settings.column.pattern"),
-            HighlightMeNowBundle.message("settings.column.color"),
-            HighlightMeNowBundle.message("settings.column.background")
-        )
-
-        override fun getRowCount(): Int = patterns.size
-        override fun getColumnCount(): Int = columnNames.size
-        override fun getColumnName(column: Int): String = columnNames[column]
-
-        override fun getValueAt(rowIndex: Int, columnIndex: Int): Any {
-            val pattern = patterns[rowIndex]
-            return when (columnIndex) {
-                0 -> pattern.pattern
-                1 -> pattern.color
-                2 -> pattern.background
-                else -> ""
-            }
-        }
-
-        override fun isCellEditable(rowIndex: Int, columnIndex: Int): Boolean = true
-
-        override fun setValueAt(aValue: Any?, rowIndex: Int, columnIndex: Int) {
-            val pattern = patterns[rowIndex]
-            val value = aValue?.toString() ?: ""
-            when (columnIndex) {
-                0 -> pattern.pattern = value
-                1 -> pattern.color = value
-                2 -> pattern.background = value
-            }
-            fireTableCellUpdated(rowIndex, columnIndex)
-        }
-    }
 }
