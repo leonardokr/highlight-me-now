@@ -100,13 +100,13 @@ jobs:
           echo "Bump type: $bump"
           echo "New version: $new_version"
 
+      - name: Run Tests
+        if: steps.version.outputs.skip != 'true'
+        run: ./gradlew test -PpluginVersion=${{ steps.version.outputs.new_version }}
+
       - name: Build Plugin
         if: steps.version.outputs.skip != 'true'
         run: ./gradlew buildPlugin -PpluginVersion=${{ steps.version.outputs.new_version }}
-
-      - name: Run Tests
-        if: steps.version.outputs.skip != 'true'
-        run: ./gradlew test
 
       - name: Generate changelog
         if: steps.version.outputs.skip != 'true'
