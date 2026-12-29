@@ -11,7 +11,9 @@ Pattern-based text highlighting for IntelliJ-based IDEs.
 
 ### Supported IDEs
 
-Works with all JetBrains IDEs:
+Targets IntelliJ Platform 2024.3?2026.3 (builds 243?263). Binary verification targets IntelliJ IDEA 2026.3.2. Other JetBrains products require product-specific verification.
+
+IntelliJ-based IDEs include:
 - **IntelliJ IDEA** (Community & Ultimate)
 - **PyCharm** (Community & Professional)
 - **WebStorm**
@@ -112,6 +114,7 @@ The resulting ZIP file will be located in `build/distributions/`.
 
 ```bash
 ./gradlew test
+./gradlew verifyPlugin
 ```
 
 ### Running IDE with Plugin

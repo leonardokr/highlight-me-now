@@ -3,8 +3,8 @@ import java.util.Properties
 
 plugins {
     id("java")
-    id("org.jetbrains.kotlin.jvm") version "1.9.22"
-    id("org.jetbrains.intellij.platform") version "2.1.0"
+    id("org.jetbrains.kotlin.jvm") version "2.3.0"
+    id("org.jetbrains.intellij.platform") version "2.20.1"
 }
 
 group = "com.ziondev.highlightmenow"
@@ -20,15 +20,14 @@ repositories {
 dependencies {
     intellijPlatform {
         intellijIdeaCommunity("2024.3")
-        instrumentationTools()
         pluginVerifier()
-        zipSigner()
         testFramework(TestFrameworkType.Platform)
     }
     testImplementation("junit:junit:4.13.2")
 }
 
 java {
+    toolchain.languageVersion.set(JavaLanguageVersion.of(21))
     sourceCompatibility = JavaVersion.VERSION_21
     targetCompatibility = JavaVersion.VERSION_21
 }
@@ -42,15 +41,15 @@ val env = Properties().apply {
 
 tasks {
     withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
-        kotlinOptions.jvmTarget = "21"
-        kotlinOptions.freeCompilerArgs = listOf("-Xjvm-default=all")
+        compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+        compilerOptions.freeCompilerArgs.add("-Xjvm-default=all")
     }
 
     patchPluginXml {
-        sinceBuild.set("232")
-        untilBuild.set("261.*")
+        sinceBuild.set("243")
+        untilBuild.set("263.*")
         changeNotes.set("""
-          Initial version of Highlight Me Now plugin.
+          Compatibility update for IntelliJ-based IDEs through 2026.3.
         """)
     }
 
@@ -64,3 +63,12 @@ tasks {
         token.set(env.getProperty("PUBLISH_TOKEN") ?: System.getenv("PUBLISH_TOKEN"))
     }
 }
+
+intellijPlatform {
+    pluginVerification {
+        ides {
+            create(org.jetbrains.intellij.platform.gradle.IntelliJPlatformType.IntellijIdea, "2026.3.2")
+        }
+    }
+}
+
