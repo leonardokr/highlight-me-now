@@ -9,7 +9,8 @@ import com.intellij.util.xmlb.XmlSerializerUtil
 data class HighlightPattern(
     var pattern: String = "",
     var color: String = "",
-    var background: String = ""
+    var background: String = "",
+    var caseSensitive: Boolean = false
 )
 
 @State(

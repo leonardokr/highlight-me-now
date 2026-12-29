@@ -70,7 +70,7 @@ class HighlightEditorListener : EditorFactoryListener {
             cachedPatterns = patterns.map { it.copy() }
             compiledPatterns = patterns.map { item ->
                 if (item.pattern.isEmpty()) null else try {
-                    Regex(item.pattern, RegexOption.IGNORE_CASE)
+                    Regex(item.pattern, if (item.caseSensitive) emptySet() else setOf(RegexOption.IGNORE_CASE))
                 } catch (_: java.util.regex.PatternSyntaxException) {
                     null
                 }

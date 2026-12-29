@@ -6,6 +6,9 @@ import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.options.Configurable
 import com.ziondev.highlightmenow.util.HighlightColors
 import com.ziondev.highlightmenow.ui.ColorCellRenderer
+import com.ziondev.highlightmenow.ui.PatternCellRenderer
+import com.ziondev.highlightmenow.ui.PatternCellEditor
+import com.ziondev.highlightmenow.ui.regexError
 import com.intellij.ui.ColorUtil
 import com.intellij.ui.ToolbarDecorator
 import com.intellij.ui.components.JBCheckBox
@@ -27,6 +30,9 @@ class HighlightSettingsConfigurable : Configurable {
 
     override fun createComponent(): JComponent {
         val panel = JPanel(BorderLayout())
+
+        table.columnModel.getColumn(COLUMN_PATTERN).cellRenderer = PatternCellRenderer()
+        table.columnModel.getColumn(COLUMN_PATTERN).cellEditor = PatternCellEditor()
 
         // Setup color columns with renderer and click handler
         table.columnModel.getColumn(COLUMN_COLOR).cellRenderer = ColorCellRenderer()
@@ -88,6 +94,11 @@ class HighlightSettingsConfigurable : Configurable {
     override fun apply() {
         if (table.isEditing && !table.cellEditor.stopCellEditing()) {
             throw ConfigurationException(HighlightMeNowBundle.message("settings.edit.finish"))
+        }
+        patterns.forEachIndexed { index, pattern ->
+            regexError(pattern.pattern)?.let { error ->
+                throw ConfigurationException(HighlightMeNowBundle.message("settings.regex.invalid", index + 1, error))
+            }
         }
         val state = HighlightSettingsState.getInstance()
         state.patterns = patterns.map { it.copy() }.toMutableList()

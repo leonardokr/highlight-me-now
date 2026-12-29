@@ -90,6 +90,42 @@ class HighlightEditorListenerTest : BasePlatformTestCase() {
         }
     }
 
+    fun testCaseSensitivePatternAndDefaultIgnoreCase() {
+        val state = HighlightSettingsState.getInstance()
+        state.patterns.single().caseSensitive = true
+        val factory = EditorFactory.getInstance()
+        val editor = factory.createEditor(factory.createDocument("todo TODO"), project)
+        try {
+            assertFalse(editor.markupModel.allHighlighters.any { it.startOffset == 0 && it.endOffset == 4 })
+            assertTrue(editor.markupModel.allHighlighters.any { it.startOffset == 5 && it.endOffset == 9 })
+            state.patterns.single().caseSensitive = false
+            HighlightEditorListener.refreshOpenEditors()
+            assertTrue(editor.markupModel.allHighlighters.any { it.startOffset == 0 && it.endOffset == 4 })
+        } finally {
+            factory.releaseEditor(editor)
+        }
+    }
+
+    fun testApplyRejectsInvalidRegexWithoutChangingSavedSettings() {
+        val configurable = HighlightSettingsConfigurable()
+        try {
+            val table = findTable(configurable.createComponent() as Container)!!
+            configurable.reset()
+            table.setValueAt("[", 0, 0)
+            try {
+                configurable.apply()
+                fail("Invalid regex should prevent applying settings")
+            } catch (error: com.intellij.openapi.options.ConfigurationException) {
+                assertTrue(error.message!!.contains("row 1"))
+            }
+            assertEquals("TODO", HighlightSettingsState.getInstance().patterns.single().pattern)
+            val component = table.prepareRenderer(table.getCellRenderer(0, 0), 0, 0) as javax.swing.JComponent
+            assertNotNull(component.toolTipText)
+        } finally {
+            configurable.disposeUIResources()
+        }
+    }
+
     private fun findTable(container: Container): JTable? {
         for (component in container.components) {
             if (component is JTable) return component
