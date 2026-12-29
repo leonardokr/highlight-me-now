@@ -27,3 +27,7 @@ On 2026-12-29, `test buildPlugin verifyPlugin` completed with BUILD SUCCESSFUL o
 - Reports: `build/test-results/test/` and `build/reports/pluginVerifier/IU-263.9005.84/`.
 
 The declared range is builds 243 through 263. Binary compatibility verification covers IDEA 2026.3.2; runtime integration tests use the 2024.3 baseline. Other JetBrains products still require product-specific verification, and a manual UI smoke test on 2026.3.2 has not been performed.
+
+## Manual sandbox
+
+`runIde2026` prepares and launches an isolated IntelliJ IDEA 2026.3.2 sandbox while preserving the 2024.3 compilation baseline. Validated `prepareSandbox_runIde2026` successfully and launched `runIde2026`; the startup log confirmed build IU-263.9005.84, JetBrains Runtime 25, and Highlight Me Now loaded as a custom plugin. Interactive highlighting behavior on this IDE still requires manual testing.

@@ -119,10 +119,20 @@ The resulting ZIP file will be located in `build/distributions/`.
 
 ### Running IDE with Plugin
 
-To launch an IDE instance with the plugin installed:
-```bash
-./gradlew runIde
+To launch **IntelliJ IDEA 2026.3.2** with the plugin installed in an isolated sandbox:
+```powershell
+.\gradlew.bat runIde2026
 ```
+
+The task builds and installs the plugin automatically; no ZIP installation is needed. The first run downloads the IDE and its runtime if they are not cached. Close the sandbox IDE and rerun the task after changing the plugin.
+
+On this workstation, reuse the cache populated during validation:
+```powershell
+$env:GRADLE_USER_HOME = 'E:/codex-cache/highlight-me-now/gradle'
+.\gradlew.bat runIde2026
+```
+
+The original `runIde` task still launches the **2024.3** compilation baseline. Automated tests also use that baseline; `runIde2026` has its own sandbox configuration.
 
 ## License
 
